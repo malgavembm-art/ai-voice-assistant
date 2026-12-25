@@ -21,9 +21,11 @@ class GeminiApiClient {
                 )
             }
             val models = if (preferredModel == "auto" || preferredModel.isBlank()) {
-                AVAILABLE_MODELS.filter { it != "auto" }
+                val discovered = fetchAvailableModels(apiKey)
+                (discovered + AVAILABLE_MODELS.filter { it != "auto" }).distinct()
             } else {
-                listOf(preferredModel) + AVAILABLE_MODELS.filter { it != "auto" && it != preferredModel }
+                val discovered = fetchAvailableModels(apiKey)
+                (listOf(preferredModel) + discovered + AVAILABLE_MODELS.filter { it != "auto" && it != preferredModel }).distinct()
             }
             var lastError: Exception? = null
             for (model in models) {
@@ -88,6 +90,46 @@ class GeminiApiClient {
             }
             Result.failure(lastError ?: RuntimeException("API से कोई जवाब नहीं मिला।"))
         }
+
+    private fun fetchAvailableModels(apiKey: String): List<String> {
+        return try {
+            val url = URL("https://generativelanguage.googleapis.com/v1beta/models?key=$apiKey")
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 10000
+                readTimeout = 10000
+            }
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                conn.disconnect()
+                return emptyList()
+            }
+            val text = conn.inputStream.bufferedReader().use { it.readText() }
+            conn.disconnect()
+            val arr = JSONObject(text).optJSONArray("models") ?: return emptyList()
+            val result = mutableListOf<String>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                val methods = obj.optJSONArray("supportedGenerationMethods") ?: continue
+                var supportsGenerate = false
+                for (j in 0 until methods.length()) {
+                    if (methods.optString(j) == "generateContent") {
+                        supportsGenerate = true
+                        break
+                    }
+                }
+                if (supportsGenerate) {
+                    val name = obj.optString("name").removePrefix("models/")
+                    if (name.isNotBlank() && name.contains("gemini")) {
+                        result.add(name)
+                    }
+                }
+            }
+            result.sortedByDescending { it.contains("flash") }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
 
     suspend fun generateCode(apiKey: String, taskDescription: String, preferredModel: String = "auto"): Result<String> {
         val prompt = "Write clean, well-commented code for the following task. " +
