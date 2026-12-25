@@ -9,14 +9,22 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 class GeminiApiClient {
-    suspend fun generateText(apiKey: String, prompt: String): Result<String> =
+    suspend fun generateText(
+        apiKey: String,
+        prompt: String,
+        preferredModel: String = "auto"
+    ): Result<String> =
         withContext(Dispatchers.IO) {
             if (apiKey.isBlank()) {
                 return@withContext Result.failure(
                     IllegalStateException("कृपया पहले सेटिंग्स में Gemini API Key जोड़ें।")
                 )
             }
-            val models = listOf("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash-latest")
+            val models = if (preferredModel == "auto" || preferredModel.isBlank()) {
+                AVAILABLE_MODELS.filter { it != "auto" }
+            } else {
+                listOf(preferredModel) + AVAILABLE_MODELS.filter { it != "auto" && it != preferredModel }
+            }
             var lastError: Exception? = null
             for (model in models) {
                 try {
@@ -81,15 +89,26 @@ class GeminiApiClient {
             Result.failure(lastError ?: RuntimeException("API से कोई जवाब नहीं मिला।"))
         }
 
-    suspend fun generateCode(apiKey: String, taskDescription: String): Result<String> {
+    suspend fun generateCode(apiKey: String, taskDescription: String, preferredModel: String = "auto"): Result<String> {
         val prompt = "Write clean, well-commented code for the following task. " +
             "Explain briefly in Hindi:\n$taskDescription"
-        return generateText(apiKey, prompt)
+        return generateText(apiKey, prompt, preferredModel)
     }
 
-    suspend fun generateVideoScript(apiKey: String, topic: String): Result<String> {
+    suspend fun generateVideoScript(apiKey: String, topic: String, preferredModel: String = "auto"): Result<String> {
         val prompt = "Create a short video generation storyboard and scene-by-scene prompt script " +
             "in Hindi + English for: $topic"
-        return generateText(apiKey, prompt)
+        return generateText(apiKey, prompt, preferredModel)
+    }
+
+    companion object {
+        val AVAILABLE_MODELS = listOf(
+            "auto",
+            "gemini-2.5-flash",
+            "gemini-2.5-pro",
+            "gemini-2.0-flash",
+            "gemini-2.0-flash-lite",
+            "gemini-2.0-pro-exp-02-05"
+        )
     }
 }

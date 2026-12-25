@@ -103,7 +103,7 @@ fun AssistantApp(
                 }
                 is VoiceActionResult.NeedsGemini -> {
                     isLoading = true
-                    val result = gemini.generateText(prefs.geminiApiKey, res.query)
+                    val result = gemini.generateText(prefs.geminiApiKey, res.query, prefs.selectedModel)
                     isLoading = false
                     aiResponse = result.getOrElse { it.message ?: "त्रुटि हुई" }
                     voiceManager.speak(aiResponse.take(240), prefs.languageCode)
@@ -293,7 +293,7 @@ fun AiCapabilitiesScreen(
                 onClick = {
                     scope.launch {
                         loading = true
-                        output = gemini.generateCode(prefs.geminiApiKey, prompt)
+                        output = gemini.generateCode(prefs.geminiApiKey, prompt, prefs.selectedModel)
                             .getOrElse { it.message ?: "त्रुटि" }
                         loading = false
                     }
@@ -305,7 +305,7 @@ fun AiCapabilitiesScreen(
                 onClick = {
                     scope.launch {
                         loading = true
-                        output = gemini.generateVideoScript(prefs.geminiApiKey, prompt)
+                        output = gemini.generateVideoScript(prefs.geminiApiKey, prompt, prefs.selectedModel)
                             .getOrElse { it.message ?: "त्रुटि" }
                         loading = false
                     }
@@ -407,6 +407,7 @@ fun SecurityVaultScreen(
 @Composable
 fun SettingsScreen(prefs: PreferencesManager) {
     var apiKey by remember { mutableStateOf(prefs.geminiApiKey) }
+    var selectedModel by remember { mutableStateOf(prefs.selectedModel) }
     var language by remember { mutableStateOf(prefs.languageCode) }
     var savedMsg by remember { mutableStateOf("") }
 
@@ -423,6 +424,19 @@ fun SettingsScreen(prefs: PreferencesManager) {
             label = { Text("Gemini API Key") },
             modifier = Modifier.fillMaxWidth()
         )
+
+        Text("Gemini मॉडल चुनें", fontWeight = FontWeight.Bold)
+        GeminiApiClient.AVAILABLE_MODELS.forEach { model ->
+            val label = if (model == "auto") "Auto (सबसे उपयुक्त मॉडल)" else model
+            FilterChip(
+                selected = selectedModel == model,
+                onClick = {
+                    selectedModel = model
+                    prefs.selectedModel = model
+                },
+                label = { Text(label) }
+            )
+        }
 
         Text("भाषा (Language)", fontWeight = FontWeight.Bold)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
