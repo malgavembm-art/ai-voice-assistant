@@ -16,59 +16,69 @@ class GeminiApiClient {
                     IllegalStateException("कृपया पहले सेटिंग्स में Gemini API Key जोड़ें।")
                 )
             }
-            try {
-                val url = URL(
-                    "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=$apiKey"
-                )
-                val conn = (url.openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    setRequestProperty("Content-Type", "application/json")
-                    connectTimeout = 15000
-                    readTimeout = 25000
-                    doOutput = true
-                }
+            val models = listOf("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash-latest")
+            var lastError: Exception? = null
+            for (model in models) {
+                try {
+                    val url = URL(
+                        "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
+                    )
+                    val conn = (url.openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        setRequestProperty("Content-Type", "application/json")
+                        connectTimeout = 15000
+                        readTimeout = 25000
+                        doOutput = true
+                    }
 
-                val body = JSONObject().apply {
-                    put(
-                        "contents",
-                        JSONArray().put(
-                            JSONObject().put(
-                                "parts",
-                                JSONArray().put(JSONObject().put("text", prompt))
+                    val body = JSONObject().apply {
+                        put(
+                            "contents",
+                            JSONArray().put(
+                                JSONObject().put(
+                                    "parts",
+                                    JSONArray().put(JSONObject().put("text", prompt))
+                                )
                             )
                         )
-                    )
+                    }
+
+                    OutputStreamWriter(conn.outputStream).use { writer ->
+                        writer.write(body.toString())
+                        writer.flush()
+                    }
+
+                    val code = conn.responseCode
+                    val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+                    val responseText = stream.bufferedReader().use { it.readText() }
+                    conn.disconnect()
+
+                    if (code == 404) {
+                        lastError = RuntimeException("API त्रुटि (404): मॉडल $model उपलब्ध नहीं है।")
+                        continue
+                    }
+
+                    if (code !in 200..299) {
+                        return@withContext Result.failure(
+                            RuntimeException("API त्रुटि ($code): $responseText")
+                        )
+                    }
+
+                    val json = JSONObject(responseText)
+                    val text = json
+                        .getJSONArray("candidates")
+                        .getJSONObject(0)
+                        .getJSONObject("content")
+                        .getJSONArray("parts")
+                        .getJSONObject(0)
+                        .getString("text")
+
+                    return@withContext Result.success(text.trim())
+                } catch (e: Exception) {
+                    lastError = e
                 }
-
-                OutputStreamWriter(conn.outputStream).use { writer ->
-                    writer.write(body.toString())
-                    writer.flush()
-                }
-
-                val code = conn.responseCode
-                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-                val responseText = stream.bufferedReader().use { it.readText() }
-                conn.disconnect()
-
-                if (code !in 200..299) {
-                    return@withContext Result.failure(
-                        RuntimeException("API त्रुटि ($code): $responseText")
-                    )
-                }
-
-                val json = JSONObject(responseText)
-                val text = json
-                    .getJSONArray("candidates")
-                    .getJSONObject(0)
-                    .getJSONObject("content")
-                    .getJSONArray("parts")
-                    .getJSONObject(0)
-                    .getString("text")
-
-                Result.success(text.trim())
-            } catch (e: Exception) {
-                Result.failure(e)
             }
+            Result.failure(lastError ?: RuntimeException("API से कोई जवाब नहीं मिला।"))
         }
 
     suspend fun generateCode(apiKey: String, taskDescription: String): Result<String> {
