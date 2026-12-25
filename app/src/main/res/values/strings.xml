@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">AI वॉयस असिस्टेंट</string>
+    <string name="accessibility_service_description">वॉयस कमांड द्वारा स्क्रीन नियंत्रण, विजुअल रिकग्निशन और ऑटोमेशन के लिए एक्सेसिबिलिटी सेवा।</string>
+</resources>
