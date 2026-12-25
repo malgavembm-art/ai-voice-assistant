@@ -187,7 +187,7 @@ fun AssistantApp(
                     themeMode = themeMode,
                     onThemeChange = onThemeChange
                 )
-                3 -> SettingsScreen(prefs = prefs)
+                3 -> SettingsScreen(prefs = prefs, gemini = gemini)
             }
         }
     }
@@ -405,11 +405,14 @@ fun SecurityVaultScreen(
 }
 
 @Composable
-fun SettingsScreen(prefs: PreferencesManager) {
+fun SettingsScreen(prefs: PreferencesManager, gemini: GeminiApiClient) {
+    val scope = rememberCoroutineScope()
     var apiKey by remember { mutableStateOf(prefs.geminiApiKey) }
     var selectedModel by remember { mutableStateOf(prefs.selectedModel) }
     var language by remember { mutableStateOf(prefs.languageCode) }
     var savedMsg by remember { mutableStateOf("") }
+    var testResult by remember { mutableStateOf("") }
+    var testing by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -458,15 +461,41 @@ fun SettingsScreen(prefs: PreferencesManager) {
             )
         }
 
-        Button(onClick = {
-            prefs.geminiApiKey = apiKey
-            savedMsg = "सेटिंग्स सेव हो गई हैं।"
-        }) {
-            Text("सेव करें")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = {
+                prefs.geminiApiKey = apiKey
+                savedMsg = "सेटिंग्स सेव हो गई हैं।"
+            }) {
+                Text("सेव करें")
+            }
+
+            OutlinedButton(
+                onClick = {
+                    prefs.geminiApiKey = apiKey
+                    scope.launch {
+                        testing = true
+                        testResult = ""
+                        val res = gemini.generateText(apiKey.trim(), "Reply with: API OK", selectedModel)
+                        testing = false
+                        testResult = res.fold(
+                            onSuccess = { "सफल! API Key सही है: $it" },
+                            onFailure = { "त्रुटि: ${it.message}" }
+                        )
+                    }
+                },
+                enabled = apiKey.isNotBlank() && !testing
+            ) {
+                Text(if (testing) "जाँच रहा हूँ..." else "Test API Key")
+            }
         }
 
         if (savedMsg.isNotBlank()) {
             Text(savedMsg, color = MaterialTheme.colorScheme.primary)
+        }
+        if (testResult.isNotBlank()) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Text(testResult, modifier = Modifier.padding(12.dp))
+            }
         }
     }
 }
