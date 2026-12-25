@@ -120,12 +120,23 @@ class GeminiApiClient {
                 }
                 if (supportsGenerate) {
                     val name = obj.optString("name").removePrefix("models/")
-                    if (name.isNotBlank() && name.contains("gemini")) {
+                    val lower = name.lowercase()
+                    val isExcluded = listOf(
+                        "tts", "audio", "image", "imagen", "veo", "embedding",
+                        "aqa", "robotics", "computer-use", "live", "native-audio",
+                        "dialog", "exp-image", "thinking"
+                    ).any { lower.contains(it) }
+                    if (name.isNotBlank() && lower.contains("gemini") && !isExcluded) {
                         result.add(name)
                     }
                 }
             }
-            result.sortedByDescending { it.contains("flash") }
+            result.sortedWith(
+                compareByDescending<String> { it == "gemini-2.5-flash" }
+                    .thenByDescending { it == "gemini-2.0-flash" }
+                    .thenByDescending { it.contains("flash") && !it.contains("preview") && !it.contains("exp") }
+                    .thenByDescending { it.contains("flash") }
+            )
         } catch (_: Exception) {
             emptyList()
         }
